@@ -42,38 +42,38 @@ const START_DATE = getNextDay();
 const END_DATE = getThreeMonthsLater(START_DATE);
 
 // 祝日かどうかを判定する関数
-const isHoliday = (date) => {
-  return Holidays.isHoliday(date);
-};
+// const isHoliday = (date) => {
+//   return Holidays.isHoliday(date);
+// };
 
 // 2日連続する祝日の1日目かどうかを判定
-const isFirstOfConsecutiveHolidays = (date) => {
-  if (!isHoliday(date)) return false; // 祝日でない場合は除外
-  const nextDay = new Date(date);
-  nextDay.setDate(nextDay.getDate() + 1);
-  return isHoliday(nextDay); // 翌日も祝日なら対象
-};
+// const isFirstOfConsecutiveHolidays = (date) => {
+//   if (!isHoliday(date)) return false; // 祝日でない場合は除外
+//   const nextDay = new Date(date);
+//   nextDay.setDate(nextDay.getDate() + 1);
+//   return isHoliday(nextDay); // 翌日も祝日なら対象
+// };
 
 // 指定条件でチェックイン日を判定する
-const shouldIncludeCheckin = (date) => {
-  const dayOfWeek = date.getDay(); // 0:日, 1:月, ..., 6:土
+// const shouldIncludeCheckin = (date) => {
+//   const dayOfWeek = date.getDay(); // 0:日, 1:月, ..., 6:土
 
-  if (dayOfWeek === 6) {
-    return true; // 土曜日
-  }
-  if (dayOfWeek === 5 && isHoliday(date)) {
-    return true; // 金曜日が祝日
-  }
-  const nextDay = new Date(date);
-  nextDay.setDate(nextDay.getDate() + 1);
-  if (dayOfWeek === 0 && isHoliday(nextDay)) {
-    return true; // 月曜日が祝日なら前日の日曜日
-  }
-  if (isFirstOfConsecutiveHolidays(date)) {
-    return true; // 2日連続する祝日の1日目
-  }
-  return false;
-};
+//   if (dayOfWeek === 6) {
+//     return true; // 土曜日
+//   }
+//   if (dayOfWeek === 5 && isHoliday(date)) {
+//     return true; // 金曜日が祝日
+//   }
+//   const nextDay = new Date(date);
+//   nextDay.setDate(nextDay.getDate() + 1);
+//   if (dayOfWeek === 0 && isHoliday(nextDay)) {
+//     return true; // 月曜日が祝日なら前日の日曜日
+//   }
+//   if (isFirstOfConsecutiveHolidays(date)) {
+//     return true; // 2日連続する祝日の1日目
+//   }
+//   return false;
+// };
 
 // 条件を満たすチェックイン日を取得
 const getDatesInRange = (startDate, endDate) => {
@@ -83,16 +83,16 @@ const getDatesInRange = (startDate, endDate) => {
 
   while (start <= end) {
     const checkin = new Date(start);
-    if (shouldIncludeCheckin(checkin)) {
-      const checkout = new Date(start);
-      checkout.setDate(checkin.getDate() + 1);
+    // if (shouldIncludeCheckin(checkin)) {
+    const checkout = new Date(start);
+    checkout.setDate(checkin.getDate() + 1);
 
-      console.log(checkin.toISOString().split("T")[0]);
-      dates.push({
-        checkinDate: checkin.toISOString().split("T")[0],
-        checkoutDate: checkout.toISOString().split("T")[0],
-      });
-    }
+    console.log(checkin.toISOString().split("T")[0]);
+    dates.push({
+      checkinDate: checkin.toISOString().split("T")[0],
+      checkoutDate: checkout.toISOString().split("T")[0],
+    });
+    //}
 
     start.setDate(start.getDate() + 1);
   }
@@ -165,21 +165,24 @@ const checkAvailability = async () => {
     // 404 は完全に無視（記録もしない）、それ以外は記録してログ出力
     if (error?.response?.status !== 404) {
       __errors.push({ checkinDate, error: error?.toString() || error });
-      console.error(`エラーが発生しました (チェックイン: ${checkinDate}):`, error);
+      console.error(
+        `エラーが発生しました (チェックイン: ${checkinDate}):`,
+        error,
+      );
     }
   }
 
-    if (dates.length > 0) {
-      setTimeout(checkAvailability, 1000); // 1秒遅らせる
-    } else {
-      // 全ての処理が終わったタイミングでエラーが一度でも発生していれば例外を投げる
-      if (__errors.length > 0) {
-        const messages = __errors
-          .map((e) => `チェックイン:${e.checkinDate} -> ${e.error}`)
-          .join("\n");
-        throw new Error(`処理中にエラーが発生しました:\n${messages}`);
-      }
+  if (dates.length > 0) {
+    setTimeout(checkAvailability, 1000); // 1秒遅らせる
+  } else {
+    // 全ての処理が終わったタイミングでエラーが一度でも発生していれば例外を投げる
+    if (__errors.length > 0) {
+      const messages = __errors
+        .map((e) => `チェックイン:${e.checkinDate} -> ${e.error}`)
+        .join("\n");
+      throw new Error(`処理中にエラーが発生しました:\n${messages}`);
     }
+  }
 };
 
 const sendTwitterNotification = async (message, checkinDate) => {
