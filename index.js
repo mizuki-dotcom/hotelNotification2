@@ -1,4 +1,3 @@
-const { TwitterApi } = require("twitter-api-v2");
 const axios = require("axios");
 const Holidays = require("japanese-holidays"); // 日本の祝日判定ライブラリ
 require("dotenv").config();
@@ -10,17 +9,13 @@ const __errors = [];
 const {
   RAKUTEN_API_KEY,
   RAKUTEN_ACCESS_KEY,
-  LINE_NOTIFY_TOKEN,
   HOTEL_ID,
   RAKUTEN_AFFILIATE_ID,
+  THREADS_ACCESS_TOKEN,
 } = process.env;
 
-const twitterClient = new TwitterApi({
-  appKey: process.env.TWITTER_API_KEY,
-  appSecret: process.env.TWITTER_API_SECRET_KEY,
-  accessToken: process.env.TWITTER_ACCESS_TOKEN,
-  accessSecret: process.env.TWITTER_ACCESS_TOKEN_SECRET,
-});
+// Threads API
+const THREADS_API_BASE_URL = "https://graph.threads.net";
 
 // 実行日の次の日を取得
 const getNextDay = () => {
@@ -111,6 +106,92 @@ const formatDate = (dateString) => {
 
 const dates = getDatesInRange(START_DATE, END_DATE);
 
+/**
+ * Threadsへテキスト投稿する
+ *
+ * Threads APIでは
+ *
+ * 1. /me/threads でメディアコンテナを作成
+ * 2. /me/threads_publish で公開
+ *
+ * の2段階で投稿する。
+ */
+const sendThreadsNotification = async (message, checkinDate) => {
+  try {
+    if (!THREADS_ACCESS_TOKEN) {
+      throw new Error("THREADS_ACCESS_TOKEN が設定されていません");
+    }
+
+    // ------------------------------------------------------------
+    // 1. Threads投稿用のメディアコンテナを作成
+    // ------------------------------------------------------------
+    const containerResponse = await axios.post(
+      `${THREADS_API_BASE_URL}/me/threads`,
+      null,
+      {
+        params: {
+          media_type: "TEXT",
+          text: message,
+          access_token: THREADS_ACCESS_TOKEN,
+        },
+      },
+    );
+
+    const creationId = containerResponse.data?.id;
+
+    if (!creationId) {
+      throw new Error(
+        `ThreadsコンテナIDを取得できませんでした: ${JSON.stringify(
+          containerResponse.data,
+        )}`,
+      );
+    }
+
+    console.log("Threads container created:", creationId);
+
+    // ------------------------------------------------------------
+    // 2. メディアコンテナを公開
+    // ------------------------------------------------------------
+    const publishResponse = await axios.post(
+      `${THREADS_API_BASE_URL}/me/threads_publish`,
+      null,
+      {
+        params: {
+          creation_id: creationId,
+          access_token: THREADS_ACCESS_TOKEN,
+        },
+      },
+    );
+
+    const postId = publishResponse.data?.id;
+
+    console.log("Threads post published:", postId);
+
+    return postId;
+  } catch (error) {
+    __errors.push({
+      checkinDate,
+      error: error?.response?.data
+        ? JSON.stringify(error.response.data)
+        : error?.toString() || error,
+    });
+
+    console.error("Threadsへの投稿中にエラーが発生しました:");
+
+    if (error?.response?.data) {
+      console.error(error.response.data);
+    } else {
+      console.error(error);
+    }
+
+    if (checkinDate) {
+      console.error(`チェックイン: ${checkinDate}`);
+    }
+
+    return null;
+  }
+};
+
 const checkAvailability = async () => {
   const { checkinDate, checkoutDate } = dates.shift();
 
@@ -152,14 +233,13 @@ const checkAvailability = async () => {
       const message = `【空室通知】
 トイストーリーホテルに空室あり！
 
-チェックイン：${formatDate(checkinDate)} 
+チェックイン：${formatDate(checkinDate)}
 部屋情報　　：${truncateString(roomName)}
-ホテルページ：${hotelURL}
 予約ページ　：${reserveUrl}
 
 #TDS #disney #トイストーリーホテル #pr`;
 
-      await sendTwitterNotification(message, checkinDate);
+      await sendThreadsNotification(message, checkinDate);
     }
   } catch (error) {
     // 404 は完全に無視（記録もしない）、それ以外は記録してログ出力
@@ -182,17 +262,6 @@ const checkAvailability = async () => {
         .join("\n");
       throw new Error(`処理中にエラーが発生しました:\n${messages}`);
     }
-  }
-};
-
-const sendTwitterNotification = async (message, checkinDate) => {
-  try {
-    await twitterClient.v2.tweet(message);
-  } catch (error) {
-    // エラーを記録しつつログを出す
-    __errors.push({ checkinDate, error: error?.toString() || error });
-    console.error("tweet中にエラーが発生しました:", error);
-    if (checkinDate) console.error(`チェックイン: ${checkinDate}`);
   }
 };
 
